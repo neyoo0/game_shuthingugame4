@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>レトロシューティング</title>
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      color: #fff;
+    }
+
+    /* 画面は常に横長レイアウトを想定 */
+    #gameContainer {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: #000010;
+      overflow: hidden;
+    }
+    #gameCanvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000010;
+      cursor: none;
+    }
+
+    /* スマホ UI をキャンバス上に重ねる */
+    #touchUI {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .dpad {
+      position: absolute;
+      left: 2vw;
+      bottom: 5vh;
+      width: 26vw;
+      height: 26vw;
+      max-width: 160px;
+      max-height: 160px;
+      pointer-events: auto;
+    }
+    .dpad-btn {
+      position: absolute;
+      width: 32%;
+      height: 32%;
+      background: rgba(40, 40, 80, 0.7);
+      border: 2px solid #00ffff;
+      border-radius: 10px;
+      color: #ffffff;
+      font-size: 3vw;
+      max-font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .dpad-btn.active {
+      background: rgba(0, 255, 255, 0.8);
+    }
+    .dpad-btn[data-dir="up"] {
+      left: 34%;
+      top: 0;
+    }
+    .dpad-btn[data-dir="down"] {
+      left: 34%;
+      bottom: 0;
+    }
+    .dpad-btn[data-dir="left"] {
+      left: 0;
+      top: 34%;
+    }
+    .dpad-btn[data-dir="right"] {
+      right: 0;
+      top: 34%;
+    }
+
+    #shootBtn {
+      position: absolute;
+      right: 4vw;
+      bottom: 6vh;
+      width: 18vw;
+      height: 18vw;
+      max-width: 110px;
+      max-height: 110px;
+      border-radius: 50%;
+      background: rgba(80, 40, 40, 0.7);
+      border: 3px solid #ff4444;
+      color: #ffffff;
+      font-size: 3.5vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #shootBtn.active {
+      background: rgba(255, 80, 80, 0.9);
+    }
+
+    /* PC ではスマホ UI を非表示に */
+    @media (min-width: 900px) {
+      #touchUI {
+        display: none;
+      }
+      #gameCanvas {
+        cursor: none;
+      }
+    }
+
+    /* 縦持ちのときは「横にして」のオーバーレイ */
+    #rotateHint {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.9);
+      color: #fff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+    #rotateHint p {
+      font-size: 18px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div id="rotateHint">
+    <p>
+      スマホを横向きにしてください。<br />
+      画面をタップすると全画面になります。
+    </p>
+  </div>
+
+  <div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- スマホ用 UI（キャンバスに重ねて表示） -->
+    <div id="touchUI">
+      <div class="dpad">
+        <div class="dpad-btn" data-dir="up">▲</div>
+        <div class="dpad-btn" data-dir="down">▼</div>
+        <div class="dpad-btn" data-dir="left">◀</div>
+        <div class="dpad-btn" data-dir="right">▶</div>
+      </div>
+      <div id="shootBtn">発射</div>
+    </div>
+  </div>
+
+  <!-- サウンド（前と同じ＋ボス戦） -->
+<audio id="seShoot" src="sound/発射.mp3" preload="auto"></audio>
+  <audio id="seHit" src="sound/攻撃2.mp3" preload="auto"></audio>
+  <audio id="seHitPlayer" src="sound/hit.mp3" preload="auto"></audio>
+  <audio id="bgmGame" src="sound/ゲーム.mp3" preload="auto" loop></audio>
+  <audio id="bgmTitle" src="sound/タイトル.mp3" preload="auto" loop></audio>
+  <audio id="seClick" src="sound/クリック.mp3" preload="auto"></audio>
+  <audio id="seStage" src="sound/ステージ.mp3" preload="auto"></audio>
+  <audio id="seGameover" src="sound/ゲームオーバー.mp3" preload="auto"></audio>
+  <audio id="seClear" src="sound/ゲームクリア.mp3" preload="auto"></audio>
+  <audio id="seHeal" src="sound/回復.mp3" preload="auto"></audio>
+  <audio id="seSpeed" src="sound/移動速度.mp3" preload="auto"></audio>
+  <audio id="seAtkUp" src="sound/攻撃力アップ.mp3" preload="auto"></audio>
+  <audio id="seBarrier" src="sound/バリア.mp3" preload="auto"></audio>
+  <audio id="seCake" src="sound/ケーキ.mp3" preload="auto"></audio>
+  <audio id="seCarrot" src="sound/にんじん.mp3" preload="auto"></audio>
+  <audio id="bgmBoss"    src="sound/ボス戦.mp3" preload="auto" loop></audio>
+
+
+  <script>
+    // スマホかどうか
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+    function checkOrientation() {
+      const rotateHint = document.getElementById("rotateHint");
+      if (!isMobile) {
+        rotateHint.style.display = "none";
+        return;
+      }
+      const landscape = window.innerWidth > window.innerHeight;
+      rotateHint.style.display = landscape ? "none" : "flex";
+    }
+
+    function requestFullscreenOnTap() {
+      const container = document.getElementById("gameContainer");
+      const handler = () => {
+        if (!document.fullscreenElement) {
+          container.requestFullscreen?.().catch(()=>{});
+        }
+        container.removeEventListener("click", handler);
+        container.removeEventListener("touchstart", handler);
+      };
+      container.addEventListener("click", handler);
+      container.addEventListener("touchstart", handler);
+    }
+
+    window.addEventListener("load", () => {
+      checkOrientation();
+      requestFullscreenOnTap();
+    });
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+  </script>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
